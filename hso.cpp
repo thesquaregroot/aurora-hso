@@ -687,18 +687,19 @@ void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, s
 		float rightRaw = rightSignalBuffer[index] * signalScale + rightResonance[i] * resonanceScale;
 		float shiftGain = 1.0f + shiftEnvelopeSamples[i] * (shiftEnvelopeGain - 1);
 		float shiftOffset = shiftEnvelopeSamples[i] * shiftEnvelopeOffset;
-		float leftPreLimiting = leftRaw * shiftGain + shiftOffset;
-		float rightPreLimiting = rightRaw * shiftGain - shiftOffset;
-		// follow pre-limiting/folding values
-		leftOutFollower.Process(leftPreLimiting);
-		rightOutFollower.Process(rightPreLimiting);
-		// true outputs
-		dft_t leftValue = limit(leftPreLimiting);
-		dft_t rightValue = limit(rightPreLimiting);
+		float leftOut = leftRaw * shiftGain + shiftOffset;
+		float rightOut = rightRaw * shiftGain - shiftOffset;
+		// handle mix before follower
 		// mix with input signal (with same delay)
 		float sampleMix = fclamp(mix + shiftEnvelopeSamples[i], 0.0f, 1.0f);
-		out[0][i] = (leftSignal[index] * (1.f - sampleMix)) + (leftValue * sampleMix);
-		out[1][i] = (rightSignal[index] * (1.f - sampleMix)) + (rightValue * sampleMix);
+		leftOut = (leftSignal[index] * (1.f - sampleMix)) + (leftOut * sampleMix);
+		rightOut = (rightSignal[index] * (1.f - sampleMix)) + (rightOut * sampleMix);
+		// follow pre-limiting/folding values
+		leftOutFollower.Process(leftOut);
+		rightOutFollower.Process(rightOut);
+		// true outputs
+		out[0][i] = limit(leftOut);
+		out[1][i] = limit(rightOut);
 	}
 
 #if LOG_ENABLED
