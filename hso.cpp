@@ -33,7 +33,8 @@
 #include "aurora.h"
 #include "daisysp.h"
 #include "fft/shy_fft.h"
-#include "follower/follower.h"
+#include "util/follower.h"
+#include "util/fastsine.h"
 
 using namespace std;
 using namespace stmlib;
@@ -44,7 +45,7 @@ using namespace daisysp;
 #define SAMPLE_RATE 48000
 #define AUDIO_BLOCK_SIZE 256
 #define DFT_SIZE 2048
-#define OSCILLATOR_COUNT 12
+#define OSCILLATOR_COUNT 32
 
 #define FREQUENCY_MIN 40
 #define FREQUENCY_MAX 16000
@@ -453,7 +454,10 @@ void processSignals(float baseFrequency, float strideFactor, float levelFactor, 
 // I found this experimentally in desmos experimentally:
 //	sin( pi/4 * (0.5 x^3 + 1.2 x) )
 inline dft_t cubicSineFold(dft_t value) {
-	return sinf(M_PI_4 * (0.5f * value*value*value + 1.2*value) );
+	float foldPhase = M_PI_4 * (0.5f * value*value*value + 1.2*value);
+	// using sinf here for better folding accuracy
+	// if switching to fastsine, need to make sure this is between 0 and TWOPI_F
+	return sinf(foldPhase);
 }
 
 inline dft_t limit(dft_t value) {
@@ -663,9 +667,12 @@ void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, s
 			float dropoff = 1.0 - fclamp(inverse_lerp(dropStart, dropEnd, frequency), 0.0, 1.0);
 			float partialLevel = level * dropoff;
 			for (size_t j = 0; j < size; j++) {
-				phase += increment - (phase > TWOPI_F ? TWOPI_F : 0);
-				leftResonance[j] += partialLevel * sinf(phase);
-				rightResonance[j] += partialLevel * cosf(phase);
+				phase += increment;
+				if (phase > TWOPI_F) {
+					phase -= TWOPI_F;
+				}
+				leftResonance[j] += partialLevel * fastsine(phase);
+				rightResonance[j] += partialLevel * fastcosine(phase);
 			}
 		}
 		resonanceLevelTotal += level;
